@@ -65,12 +65,12 @@ function AdminDashboard() {
   const [editLogSuccess, setEditLogSuccess] = useState(null)
 
   // ── Org settings state ───────────────────────────────────────────
-  const [orgSettings,        setOrgSettings]        = useState(null) // { weekend_day_1, weekend_day_2 }
+  const [orgSettings,        setOrgSettings]        = useState(null) // { weekend_day_1, weekend_day_2, break_duration_minutes, default_required_hours }
   const [orgSettingsLoading, setOrgSettingsLoading]  = useState(false)
   const [orgSettingsError,   setOrgSettingsError]    = useState(null)
   const [orgSettingsSaving,  setOrgSettingsSaving]   = useState(false)
   const [orgSettingsSuccess, setOrgSettingsSuccess]  = useState(null)
-  const [orgSettingsForm,    setOrgSettingsForm]     = useState({ day1: 5, day2: 6 })
+  const [orgSettingsForm,    setOrgSettingsForm]     = useState({ day1: 5, day2: 6, breakMinutes: 60, defaultHours: 8.0 })
 
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -82,12 +82,9 @@ function AdminDashboard() {
   }, [activeTab, correctionFilter])
 
   useEffect(() => {
-    if (activeTab === 'settings') fetchOrgSettings()
+    // Always fetch on mount; re-fetch when the settings tab is opened.
+    if (activeTab === 'settings' || orgSettings === null) fetchOrgSettings()
   }, [activeTab])
-
-  // Load org settings once on mount too, so the Users tab "(default)" label
-  // and weekendLabel() fallback have data even before visiting Settings tab.
-  useEffect(() => { fetchOrgSettings() }, [])
 
   const fetchAll = async () => {
     try {
@@ -375,7 +372,12 @@ function AdminDashboard() {
     try {
       const res = await getAdminSettings()
       setOrgSettings(res.data)
-      setOrgSettingsForm({ day1: res.data.weekend_day_1, day2: res.data.weekend_day_2 })
+      setOrgSettingsForm({
+        day1: res.data.weekend_day_1,
+        day2: res.data.weekend_day_2,
+        breakMinutes: res.data.break_duration_minutes ?? 60,
+        defaultHours: res.data.default_required_hours ?? 8.0,
+      })
     } catch {
       setOrgSettingsError('Failed to load org settings.')
     } finally {
@@ -389,14 +391,26 @@ function AdminDashboard() {
       setOrgSettingsError('The two weekend days must be different.')
       return
     }
+    const breakMins = Number(orgSettingsForm.breakMinutes)
+    const defHours  = Number(orgSettingsForm.defaultHours)
+    if (!Number.isInteger(breakMins) || breakMins < 0 || breakMins > 480) {
+      setOrgSettingsError('Break duration must be a whole number of minutes between 0 and 480.')
+      return
+    }
+    if (isNaN(defHours) || defHours <= 0 || defHours > 24) {
+      setOrgSettingsError('Required hours must be a positive number no greater than 24.')
+      return
+    }
     setOrgSettingsSaving(true)
     try {
       const res = await updateAdminSettings({
         weekend_day_1: orgSettingsForm.day1,
         weekend_day_2: orgSettingsForm.day2,
+        break_duration_minutes: breakMins,
+        default_required_hours: defHours,
       })
       setOrgSettings(res.data)
-      setOrgSettingsSuccess('Default weekend days updated.')
+      setOrgSettingsSuccess('Settings saved.')
       setTimeout(() => setOrgSettingsSuccess(null), 4000)
     } catch (err) {
       setOrgSettingsError(err.response?.data?.non_field_errors?.[0] || 'Failed to save settings.')
@@ -1161,6 +1175,40 @@ function AdminDashboard() {
                     ))}
                   </select>
                 </div>
+                <div className="form-group">
+                  <label className="form-label">Break Duration (minutes)</label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    min="0"
+                    max="480"
+                    step="1"
+                    value={orgSettingsForm.breakMinutes}
+                    onChange={e =>
+                      setOrgSettingsForm(p => ({ ...p, breakMinutes: e.target.value }))
+                    }
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Regular schedule: 60 min &nbsp;·&nbsp; Winter schedule: 45 min
+                  </small>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Required Hours per Day</label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    min="0.5"
+                    max="24"
+                    step="0.5"
+                    value={orgSettingsForm.defaultHours}
+                    onChange={e =>
+                      setOrgSettingsForm(p => ({ ...p, defaultHours: e.target.value }))
+                    }
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Regular schedule (9–6, 1 h break): 8.0 h &nbsp;·&nbsp; Winter (9–5:30, 45 min break): 8.0 h
+                  </small>
+                </div>
               </div>
 
               <button
@@ -1169,7 +1217,7 @@ function AdminDashboard() {
                 disabled={orgSettingsSaving}
                 style={{ marginTop: '0.5rem' }}
               >
-                {orgSettingsSaving ? 'Saving...' : 'Save Default Weekend'}
+                {orgSettingsSaving ? 'Saving...' : 'Save Settings'}
               </button>
 
               {orgSettings && (

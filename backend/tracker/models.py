@@ -3,6 +3,11 @@ from django.contrib.auth.models import User
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
+# Module-level cache for the Settings break duration.
+# Avoids a DB query on every TimeLog.lunch_duration_minutes access.
+# Cleared whenever Settings is saved.
+_cached_break_minutes = None
+
 WEEKDAY_CHOICES = [
     (0, "Monday"),
     (1, "Tuesday"),
@@ -20,6 +25,27 @@ class Settings(models.Model):
     weekend_day_1 = models.IntegerField(choices=WEEKDAY_CHOICES, default=5)  # Saturday
     weekend_day_2 = models.IntegerField(choices=WEEKDAY_CHOICES, default=6)  # Sunday
 
+    # Work-hour settings — change these when switching between regular and winter schedule.
+    # Regular:  required_hours_per_day=8.5 (9–6 minus 30 min), break_duration_minutes=60
+    # Winter:   required_hours_per_day=8.0 (9–5:30 minus 30 min), break_duration_minutes=45
+    # Note: required_hours_per_day here is the ORG DEFAULT; individual users can still
+    # override via their UserProfile.required_hours.
+    break_duration_minutes = models.IntegerField(
+        default=60,
+        help_text="Scheduled break length in minutes (60 = regular, 45 = winter).",
+    )
+    default_required_hours = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        default=8.00,
+        help_text=(
+            "Net working hours per day (excluding the break). "
+            "Regular schedule: 9–6 with 1 h break = 8.0 h. "
+            "Winter schedule: 9–5:30 with 45 min break = 8.0 h net. "
+            "Adjust if your policy counts hours differently."
+        ),
+    )
+
     class Meta:
         verbose_name = "Settings"
         verbose_name_plural = "Settings"
@@ -35,6 +61,9 @@ class Settings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
+        # Bust the module-level break-minutes cache so the new value is picked up immediately.
+        global _cached_break_minutes
+        _cached_break_minutes = None
 
 
 class UserProfile(models.Model):
@@ -63,7 +92,8 @@ class UserProfile(models.Model):
 @receiver(post_save, sender=User)
 def create_user_profile(sender, instance, created, **kwargs):
     if created:
-        UserProfile.objects.create(user=instance)
+        default_hours = Settings.get_solo().default_required_hours
+        UserProfile.objects.create(user=instance, required_hours=default_hours)
 
 
 @receiver(post_save, sender=User)
@@ -135,7 +165,12 @@ class TimeLog(models.Model):
 
     @property
     def lunch_duration_minutes(self):
-        return 60
+        # Use a module-level cache so we only hit the DB once per process lifetime.
+        # Settings rarely change; the server is restarted when they do.
+        global _cached_break_minutes
+        if _cached_break_minutes is None:
+            _cached_break_minutes = Settings.get_solo().break_duration_minutes
+        return _cached_break_minutes
 
     @property
     def actual_lunch_minutes(self):

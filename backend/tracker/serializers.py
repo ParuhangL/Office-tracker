@@ -100,7 +100,12 @@ class CreateUserSerializer(serializers.Serializer):
 class SettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = Settings
-        fields = ("weekend_day_1", "weekend_day_2")
+        fields = (
+            "weekend_day_1",
+            "weekend_day_2",
+            "break_duration_minutes",
+            "default_required_hours",
+        )
 
     def validate(self, data):
         d1 = data.get("weekend_day_1", getattr(self.instance, "weekend_day_1", None))

@@ -138,7 +138,7 @@ class TimeLogListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        logs = TimeLog.objects.filter(user=request.user)
+        logs = TimeLog.objects.filter(user=request.user).select_related("user__profile")
         return Response(TimeLogSerializer(logs, many=True).data)
 
     def post(self, request):
@@ -571,15 +571,14 @@ class MonthlyStatsView(APIView):
         if start_ad.year != end_ad.year:
             holiday_dates |= _get_holidays_for_year(end_ad.year, gender)
 
+        # Build holiday map for the month in a single query
         month_holiday_map = {}
-        for d in all_days:
-            if d in holiday_dates:
-                qs = Holiday.objects.filter(date=d)
-                if gender != "F":
-                    qs = qs.filter(women_only=False)
-                h = qs.first()
-                if h:
-                    month_holiday_map[d] = h
+        if holiday_dates:
+            qs = Holiday.objects.filter(date__in=holiday_dates)
+            if gender != "F":
+                qs = qs.filter(women_only=False)
+            for h in qs:
+                month_holiday_map[h.date] = h
 
         non_working = weekend_days | set(month_holiday_map.keys())
         workdays = [d for d in all_days if d not in non_working]
@@ -592,7 +591,7 @@ class MonthlyStatsView(APIView):
             user=request.user,
             date__gte=start_ad,
             date__lte=end_ad,
-        )
+        ).select_related("user__profile")
         leaves = Leave.objects.filter(
             user=request.user,
             date__gte=start_ad,
@@ -796,10 +795,17 @@ class AdminStatsView(APIView):
 
     def get(self, request):
         users = User.objects.all().select_related("profile")
-        result = []
 
+        # Fetch all logs in one query and group by user_id
+        all_logs = TimeLog.objects.select_related("user__profile").order_by("-date")
+        from collections import defaultdict
+        logs_by_user = defaultdict(list)
+        for log in all_logs:
+            logs_by_user[log.user_id].append(log)
+
+        result = []
         for user in users:
-            logs = TimeLog.objects.filter(user=user)
+            logs = logs_by_user[user.id]
             completed = [l for l in logs if l.status == "complete"]
             diffs = [
                 l.difference_minutes
@@ -817,7 +823,7 @@ class AdminStatsView(APIView):
                     "required_hours": float(user.profile.required_hours),
                     "is_active": user.profile.is_active,
                     "gender": user.profile.gender,
-                    "total_logs": logs.count(),
+                    "total_logs": len(logs),
                     "completed_days": len(completed),
                     "overtime_days": sum(1 for d in diffs if d > 0),
                     "undertime_days": sum(1 for d in diffs if d < 0),
@@ -838,7 +844,7 @@ class AdminExportCSVView(APIView):
 
     def get(self, request):
         user_id = request.query_params.get("user_id")
-        logs = TimeLog.objects.select_related("user").order_by("-date")
+        logs = TimeLog.objects.select_related("user__profile").order_by("-date")
         if user_id:
             logs = logs.filter(user_id=user_id)
 
@@ -885,7 +891,7 @@ class AdminUserLogsView(APIView):
             user = User.objects.get(pk=pk)
         except User.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        logs = TimeLog.objects.filter(user=user)
+        logs = TimeLog.objects.filter(user=user).select_related("user__profile")
         return Response(TimeLogSerializer(logs, many=True).data)
 
 
