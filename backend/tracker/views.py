@@ -480,22 +480,19 @@ class AdminFetchHolidaysView(APIView):
 # ── Settings ──────────────────────────────────────────────────────
 
 
-class AdminSettingsView(APIView):
-    """Global org-wide settings, including default weekend days."""
+class PublicSettingsView(APIView):
+    """Read-only org settings available to all authenticated users."""
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         settings_obj = Settings.get_solo()
         return Response(SettingsSerializer(settings_obj).data)
 
-    def patch(self, request):
-        settings_obj = Settings.get_solo()
-        serializer = SettingsSerializer(settings_obj, data=request.data, partial=True)
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+class AdminSettingsView(APIView):
+    """Global org-wide settings, including default weekend days."""
+
+    permission_classes = [IsAdminUser]
 
 
 # ── Monthly Stats ─────────────────────────────────────────────────

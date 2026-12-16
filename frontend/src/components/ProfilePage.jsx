@@ -1,23 +1,36 @@
 import { useState, useEffect } from 'react'
-import { getProfile, patchProfile } from '../api'
+import { getProfile, patchProfile, getPublicSettings } from '../api'
 import './ProfilePage.css'
 
+const WEEKDAY_LABELS = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+]
+
 function ProfilePage() {
-  const [profile, setProfile] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [saving,  setSaving]  = useState(false)
-  const [error,   setError]   = useState(null)
-  const [success, setSuccess] = useState(false)
-  const [gender,  setGender]  = useState('M')
+  const [profile,  setProfile]  = useState(null)
+  const [settings, setSettings] = useState(null)
+  const [loading,  setLoading]  = useState(true)
+  const [saving,   setSaving]   = useState(false)
+  const [error,    setError]    = useState(null)
+  const [success,  setSuccess]  = useState(false)
+  const [gender,   setGender]   = useState('M')
 
-  useEffect(() => { fetchProfile() }, [])
+  useEffect(() => { fetchAll() }, [])
 
-  const fetchProfile = async () => {
+  const fetchAll = async () => {
     try {
       setLoading(true)
-      const res = await getProfile()
-      setProfile(res.data)
-      setGender(res.data.profile?.gender || 'M')
+      const [profileRes, settingsRes] = await Promise.allSettled([
+        getProfile(),
+        getPublicSettings(),
+      ])
+      if (profileRes.status === 'fulfilled') {
+        setProfile(profileRes.value.data)
+        setGender(profileRes.value.data.profile?.gender || 'M')
+      }
+      if (settingsRes.status === 'fulfilled') {
+        setSettings(settingsRes.value.data)
+      }
     } catch {
       setError('Failed to load profile.')
     } finally {
@@ -41,7 +54,25 @@ function ProfilePage() {
     }
   }
 
+  // Convert decimal hours (e.g. 7.75) to "7h 45m"
+  const fmtHours = (decimalHours) => {
+    if (decimalHours === null || decimalHours === undefined) return '—'
+    const total = Math.round(Number(decimalHours) * 60)
+    const h = Math.floor(total / 60)
+    const m = total % 60
+    return m === 0 ? `${h}h` : `${h}h ${m}m`
+  }
+
   const genderLabel = (g) => ({ M: 'Male', F: 'Female', O: 'Other' }[g] || g)
+
+  // Resolve the effective weekend days for this user
+  const weekendDay1 = profile?.weekend_day_1 ?? settings?.weekend_day_1
+  const weekendDay2 = profile?.weekend_day_2 ?? settings?.weekend_day_2
+  const weekendLabel = (d1, d2) => {
+    if (d1 === null || d1 === undefined) return '—'
+    return `${WEEKDAY_LABELS[d1]} & ${WEEKDAY_LABELS[d2]}`
+  }
+  const hasCustomWeekend = profile?.weekend_day_1 !== null && profile?.weekend_day_1 !== undefined
 
   if (loading) return <div className="loading">Loading profile...</div>
 
@@ -77,7 +108,16 @@ function ProfilePage() {
 
           <div className="profile-item">
             <span className="profile-label">Required Hours / Day</span>
-            <span className="profile-value">{profile?.required_hours}h</span>
+            <span className="profile-value">{fmtHours(profile?.required_hours)}</span>
+          </div>
+
+          <div className="profile-item">
+            <span className="profile-label">Break Duration</span>
+            <span className="profile-value">
+              {settings?.break_duration_minutes != null
+                ? `${settings.break_duration_minutes} min`
+                : '—'}
+            </span>
           </div>
 
         </div>
@@ -105,7 +145,14 @@ function ProfilePage() {
         <div className="profile-grid">
           <div className="profile-item">
             <span className="profile-label">Weekend Days</span>
-            <span className="profile-value">Friday & Saturday</span>
+            <span className="profile-value">
+              {weekendLabel(weekendDay1, weekendDay2)}
+              {hasCustomWeekend && (
+                <span style={{ fontSize: '0.8em', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
+                  (custom)
+                </span>
+              )}
+            </span>
           </div>
           <div className="profile-item">
             <span className="profile-label">Gender</span>

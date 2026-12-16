@@ -70,7 +70,7 @@ class UserProfile(models.Model):
     GENDER_CHOICES = [("M", "Male"), ("F", "Female"), ("O", "Other")]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
-    required_hours = models.DecimalField(max_digits=4, decimal_places=1, default=8.0)
+    required_hours = models.DecimalField(max_digits=4, decimal_places=2, default=8.0)
     is_active = models.BooleanField(default=True)
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES, default="M")
 
