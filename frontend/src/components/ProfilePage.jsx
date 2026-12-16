@@ -112,6 +112,14 @@ function ProfilePage() {
           </div>
 
           <div className="profile-item">
+            <span className="profile-label">Office Hours</span>
+            <span className="profile-value">
+              {settings?.office_start && settings?.office_end
+                ? `${settings.office_start.slice(0,5)} – ${settings.office_end.slice(0,5)}`
+                : '—'}
+            </span>
+          </div>
+          <div className="profile-item">
             <span className="profile-label">Break Duration</span>
             <span className="profile-value">
               {settings?.break_duration_minutes != null

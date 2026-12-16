@@ -3,10 +3,11 @@ from django.contrib.auth.models import User
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-# Module-level cache for the Settings break duration.
-# Avoids a DB query on every TimeLog.lunch_duration_minutes access.
+# Module-level cache for Settings values accessed on every TimeLog property call.
 # Cleared whenever Settings is saved.
 _cached_break_minutes = None
+_cached_office_start  = None
+_cached_office_end    = None
 
 WEEKDAY_CHOICES = [
     (0, "Monday"),
@@ -26,10 +27,18 @@ class Settings(models.Model):
     weekend_day_2 = models.IntegerField(choices=WEEKDAY_CHOICES, default=6)  # Sunday
 
     # Work-hour settings — change these when switching between regular and winter schedule.
-    # Regular:  required_hours_per_day=8.5 (9–6 minus 30 min), break_duration_minutes=60
-    # Winter:   required_hours_per_day=8.0 (9–5:30 minus 30 min), break_duration_minutes=45
-    # Note: required_hours_per_day here is the ORG DEFAULT; individual users can still
+    # Regular:  office_start=09:00, office_end=18:00, break=60 min, required_hours=8.0
+    # Winter:   office_start=09:00, office_end=17:30, break=45 min, required_hours=7.75
+    # Note: required_hours here is the ORG DEFAULT; individual users can still
     # override via their UserProfile.required_hours.
+    office_start = models.TimeField(
+        default="09:00",
+        help_text="Official office start time (e.g. 09:00). Sign-in is capped to 15 min before this.",
+    )
+    office_end = models.TimeField(
+        default="18:00",
+        help_text="Official office end time (e.g. 18:00 regular, 17:30 winter). Sign-out is capped to 15 min after this.",
+    )
     break_duration_minutes = models.IntegerField(
         default=60,
         help_text="Scheduled break length in minutes (60 = regular, 45 = winter).",
@@ -41,7 +50,7 @@ class Settings(models.Model):
         help_text=(
             "Net working hours per day (excluding the break). "
             "Regular schedule: 9–6 with 1 h break = 8.0 h. "
-            "Winter schedule: 9–5:30 with 45 min break = 8.0 h net. "
+            "Winter schedule: 9–5:30 with 45 min break = 7.75 h. "
             "Adjust if your policy counts hours differently."
         ),
     )
@@ -61,9 +70,11 @@ class Settings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
-        # Bust the module-level break-minutes cache so the new value is picked up immediately.
-        global _cached_break_minutes
+        # Bust the module-level cache so new values are picked up immediately.
+        global _cached_break_minutes, _cached_office_start, _cached_office_end
         _cached_break_minutes = None
+        _cached_office_start = None
+        _cached_office_end = None
 
 
 class UserProfile(models.Model):
@@ -201,10 +212,29 @@ class TimeLog(models.Model):
     @property
     def worked_minutes(self):
         if self.sign_in and self.sign_out:
-            from datetime import datetime, date
+            from datetime import datetime, date, timedelta
 
-            si = datetime.combine(date.today(), self.sign_in)
-            so = datetime.combine(date.today(), self.sign_out)
+            global _cached_office_start, _cached_office_end
+            if _cached_office_start is None or _cached_office_end is None:
+                s = Settings.get_solo()
+                _cached_office_start = s.office_start
+                _cached_office_end   = s.office_end
+
+            today = date.today()
+            # Clamp sign-in: no earlier than office_start - 15 min
+            earliest_start = (
+                datetime.combine(today, _cached_office_start) - timedelta(minutes=15)
+            ).time()
+            # Clamp sign-out: no later than office_end + 15 min
+            latest_end = (
+                datetime.combine(today, _cached_office_end) + timedelta(minutes=15)
+            ).time()
+
+            effective_in  = max(self.sign_in,  earliest_start)
+            effective_out = min(self.sign_out, latest_end)
+
+            si = datetime.combine(today, effective_in)
+            so = datetime.combine(today, effective_out)
             total = (so - si).total_seconds() / 60
             lunch = self.actual_lunch_minutes or self.lunch_duration_minutes
             return max(total - lunch, 0)

@@ -103,6 +103,8 @@ class SettingsSerializer(serializers.ModelSerializer):
         fields = (
             "weekend_day_1",
             "weekend_day_2",
+            "office_start",
+            "office_end",
             "break_duration_minutes",
             "default_required_hours",
         )

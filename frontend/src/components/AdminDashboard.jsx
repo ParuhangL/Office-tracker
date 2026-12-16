@@ -70,7 +70,7 @@ function AdminDashboard() {
   const [orgSettingsError,   setOrgSettingsError]    = useState(null)
   const [orgSettingsSaving,  setOrgSettingsSaving]   = useState(false)
   const [orgSettingsSuccess, setOrgSettingsSuccess]  = useState(null)
-  const [orgSettingsForm,    setOrgSettingsForm]     = useState({ day1: 5, day2: 6, breakMinutes: 60, defaultHours: 8.0 })
+  const [orgSettingsForm,    setOrgSettingsForm]     = useState({ day1: 5, day2: 6, breakMinutes: 60, defaultHours: 8.0, officeStart: '09:00', officeEnd: '18:00' })
 
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -386,6 +386,8 @@ function AdminDashboard() {
         day2: res.data.weekend_day_2,
         breakMinutes: res.data.break_duration_minutes ?? 60,
         defaultHours: res.data.default_required_hours ?? 8.0,
+        officeStart: res.data.office_start ?? '09:00',
+        officeEnd: res.data.office_end ?? '18:00',
       })
     } catch {
       setOrgSettingsError('Failed to load org settings.')
@@ -415,6 +417,8 @@ function AdminDashboard() {
       const res = await updateAdminSettings({
         weekend_day_1: orgSettingsForm.day1,
         weekend_day_2: orgSettingsForm.day2,
+        office_start: orgSettingsForm.officeStart,
+        office_end: orgSettingsForm.officeEnd,
         break_duration_minutes: breakMins,
         default_required_hours: defHours,
       })
@@ -1183,6 +1187,34 @@ function AdminDashboard() {
                       <option key={idx} value={idx}>{label}</option>
                     ))}
                   </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Office Start Time</label>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={orgSettingsForm.officeStart}
+                    onChange={e =>
+                      setOrgSettingsForm(p => ({ ...p, officeStart: e.target.value }))
+                    }
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Sign-in is capped to 15 min before this. Regular &amp; winter: 09:00
+                  </small>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Office End Time</label>
+                  <input
+                    type="time"
+                    className="form-input"
+                    value={orgSettingsForm.officeEnd}
+                    onChange={e =>
+                      setOrgSettingsForm(p => ({ ...p, officeEnd: e.target.value }))
+                    }
+                  />
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Sign-out is capped to 15 min after this. Regular: 18:00 &nbsp;·&nbsp; Winter: 17:30
+                  </small>
                 </div>
                 <div className="form-group">
                   <label className="form-label">Break Duration (minutes)</label>

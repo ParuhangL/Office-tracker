@@ -647,7 +647,7 @@ class MonthlyStatsView(APIView):
                 required_mins = required_hours_per_day * 60
                 worked = log.worked_minutes
                 if worked is not None:
-                    diff = worked - required_mins
+                    diff = log.difference_minutes
                     total_worked_minutes += worked
                     total_diff_minutes += diff
             else:
