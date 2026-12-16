@@ -116,6 +116,15 @@ function AdminDashboard() {
     return `${h}h ${String(m).padStart(2, '0')}m`
   }
 
+  // Convert decimal hours (e.g. 7.75) to "7h 45m"
+  const fmtHours = (decimalHours) => {
+    if (decimalHours === null || decimalHours === undefined) return '—'
+    const total = Math.round(Number(decimalHours) * 60)
+    const h = Math.floor(total / 60)
+    const m = total % 60
+    return m === 0 ? `${h}h` : `${h}h ${m}m`
+  }
+
   const getDiffClass = (mins) => {
     if (mins === null || mins === undefined) return ''
     if (mins > 0) return 'text-over'
@@ -523,7 +532,7 @@ function AdminDashboard() {
                     <tr key={u.user_id}>
                       <td><strong>{u.username}</strong></td>
                       <td>{{ M: 'Male', F: 'Female', O: 'Other' }[u.gender] || '—'}</td>
-                      <td>{u.required_hours}h</td>
+                      <td>{fmtHours(u.required_hours)}</td>
                       <td>{u.total_logs}</td>
                       <td>{u.completed_days}</td>
                       <td className="text-over">{u.overtime_days}</td>
@@ -591,7 +600,7 @@ function AdminDashboard() {
                   <input
                     className="form-input"
                     type="number"
-                    step="0.5"
+                    step="0.25"
                     value={newUser.required_hours}
                     onChange={e => setNewUser(p => ({ ...p, required_hours: e.target.value }))}
                   />
@@ -658,7 +667,7 @@ function AdminDashboard() {
                           <input
                             className="form-input inline-input"
                             type="number"
-                            step="0.5"
+                            step="0.25"
                             value={editingHours[u.id]}
                             onChange={e =>
                               setEditingHours(p => ({ ...p, [u.id]: e.target.value }))
@@ -682,7 +691,7 @@ function AdminDashboard() {
                             setEditingHours(p => ({ ...p, [u.id]: u.required_hours }))
                           }
                         >
-                          {u.required_hours}h ✏️
+                          {fmtHours(u.required_hours)} ✏️
                         </span>
                       )}
                     </td>
@@ -1199,14 +1208,14 @@ function AdminDashboard() {
                     className="form-input"
                     min="0.5"
                     max="24"
-                    step="0.5"
+                    step="0.25"
                     value={orgSettingsForm.defaultHours}
                     onChange={e =>
                       setOrgSettingsForm(p => ({ ...p, defaultHours: e.target.value }))
                     }
                   />
                   <small style={{ color: 'var(--text-muted)' }}>
-                    Regular schedule (9–6, 1 h break): 8.0 h &nbsp;·&nbsp; Winter (9–5:30, 45 min break): 8.0 h
+                    Regular schedule (9–6, 1 h break): 8.0 &nbsp;·&nbsp; Winter (9–5:30, 45 min break): 7.75
                   </small>
                 </div>
               </div>
