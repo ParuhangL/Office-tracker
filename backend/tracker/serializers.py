@@ -20,7 +20,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     profile = UserProfileSerializer(read_only=True)
     required_hours = serializers.DecimalField(
-        source="profile.required_hours", max_digits=4, decimal_places=1, read_only=True
+        source="profile.required_hours", max_digits=4, decimal_places=2, read_only=True
     )
     is_active_profile = serializers.BooleanField(
         source="profile.is_active", read_only=True
@@ -53,7 +53,7 @@ class CreateUserSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(write_only=True, min_length=4)
     required_hours = serializers.DecimalField(
-        max_digits=4, decimal_places=1, default=8.0
+        max_digits=4, decimal_places=2, default=8.0
     )
     is_staff = serializers.BooleanField(default=False)
     gender = serializers.ChoiceField(choices=["M", "F", "O"], default="M")
