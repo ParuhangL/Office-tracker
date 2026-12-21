@@ -88,6 +88,8 @@ export const resolveCorrection   = (id, data) =>
 
 // ── Admin edit any user log ───────────────────────────────────────
 export const adminEditLog = (data) => api.post('/admin/logs/edit/', data)
+export const getUserLogForDate = (userId, date) =>
+  api.get(`/admin/logs/edit/?user_id=${userId}&date=${date}`)
 // ── Admin settings (org-wide weekend default) ─────────────────────
 export const getAdminSettings    = ()     => api.get('/admin/settings/')
 export const updateAdminSettings = (data) => api.patch('/admin/settings/', data)

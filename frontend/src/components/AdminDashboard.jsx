@@ -5,7 +5,7 @@ import {
   getAdminHolidays, createHoliday, updateHoliday,
   deleteHoliday, fetchHolidaysFromAPI,
   getAdminCorrections, resolveCorrection, adminEditLog,
-  getAdminSettings, updateAdminSettings,
+  getAdminSettings, updateAdminSettings, getUserLogForDate,
 } from '../api'
 import './AdminDashboard.css'
 
@@ -348,7 +348,7 @@ function AdminDashboard() {
     setEditLogError(null)
     setEditLogSaving(true)
     try {
-      const res = await adminEditLog(editLogForm)
+      await adminEditLog(editLogForm)
       setEditLogSuccess(
         `${editLogForm.username}'s log for ${editLogForm.date} updated successfully.`
       )
@@ -361,17 +361,36 @@ function AdminDashboard() {
     }
   }
 
-  const openEditLog = (correction) => {
+  const openEditLog = async (correction) => {
+    setEditLogError(null)
+    // Start with empty so the form opens immediately
     setEditLogForm({
-      user_id:     correction.user_id || null,
+      user_id:     correction.user_id,
       username:    correction.username,
       date:        correction.date,
       sign_in:     '',
       lunch_start: '',
       lunch_end:   '',
       sign_out:    '',
+      correction_note: correction.note,
+      correction_id:   correction.id,
+      _loading:    true,
     })
-    setEditLogError(null)
+    // Then fetch the actual existing log values and fill them in
+    try {
+      const res = await getUserLogForDate(correction.user_id, correction.date)
+      const log = res.data
+      setEditLogForm(prev => ({
+        ...prev,
+        sign_in:     log.sign_in     ? log.sign_in.slice(0, 5)     : '',
+        lunch_start: log.lunch_start ? log.lunch_start.slice(0, 5) : '',
+        lunch_end:   log.lunch_end   ? log.lunch_end.slice(0, 5)   : '',
+        sign_out:    log.sign_out    ? log.sign_out.slice(0, 5)     : '',
+        _loading:    false,
+      }))
+    } catch {
+      setEditLogForm(prev => ({ ...prev, _loading: false }))
+    }
   }
 
   // ── Org settings handlers ────────────────────────────────────────
@@ -1022,39 +1041,60 @@ function AdminDashboard() {
           {/* Edit log form */}
           {editLogForm && (
             <div className="create-form">
-              <h3 style={{ marginBottom: '1rem' }}>
+              <h3 style={{ marginBottom: '0.5rem' }}>
                 Editing log for <strong>{editLogForm.username}</strong> on{' '}
                 <strong>{editLogForm.date}</strong>
               </h3>
+              {editLogForm.correction_note && (
+                <p style={{ marginBottom: '1rem', padding: '0.6rem 0.8rem', background: 'var(--bg-secondary, #f3f4f6)', borderRadius: 6, fontSize: '0.9rem' }}>
+                  <strong>User note:</strong> {editLogForm.correction_note}
+                </p>
+              )}
               {editLogError && <div className="error">{editLogError}</div>}
-              <div className="create-form-grid">
-                {[
-                  { key: 'sign_in',     label: 'Sign In'     },
-                  { key: 'lunch_start', label: 'Lunch Start' },
-                  { key: 'lunch_end',   label: 'Lunch End'   },
-                  { key: 'sign_out',    label: 'Sign Out'    },
-                ].map(({ key, label }) => (
-                  <div key={key} className="form-group">
-                    <label className="form-label">{label}</label>
-                    <input
-                      type="time"
-                      className="form-input"
-                      value={editLogForm[key]}
-                      onChange={e =>
-                        setEditLogForm(p => ({ ...p, [key]: e.target.value }))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
+              {editLogForm._loading ? (
+                <div className="loading">Loading existing log...</div>
+              ) : (
+                <div className="create-form-grid">
+                  {[
+                    { key: 'sign_in',     label: 'Sign In'     },
+                    { key: 'lunch_start', label: 'Lunch Start' },
+                    { key: 'lunch_end',   label: 'Lunch End'   },
+                    { key: 'sign_out',    label: 'Sign Out'    },
+                  ].map(({ key, label }) => (
+                    <div key={key} className="form-group">
+                      <label className="form-label">{label}</label>
+                      <input
+                        type="time"
+                        className="form-input"
+                        value={editLogForm[key]}
+                        onChange={e =>
+                          setEditLogForm(p => ({ ...p, [key]: e.target.value }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="table-actions" style={{ marginTop: '1rem' }}>
                 <button
                   className="btn btn-green"
                   onClick={handleEditLogSubmit}
-                  disabled={editLogSaving}
+                  disabled={editLogSaving || editLogForm._loading}
                 >
                   {editLogSaving ? 'Saving...' : '✓ Save Log'}
                 </button>
+                {editLogForm.correction_id && (
+                  <button
+                    className="btn btn-blue"
+                    onClick={async () => {
+                      await handleEditLogSubmit()
+                      await handleResolve(editLogForm.correction_id, 'resolve', 'Log corrected by admin.')
+                    }}
+                    disabled={editLogSaving || editLogForm._loading}
+                  >
+                    {editLogSaving ? 'Saving...' : '✓ Save & Resolve'}
+                  </button>
+                )}
                 <button
                   className="btn btn-gray"
                   onClick={() => setEditLogForm(null)}
@@ -1128,10 +1168,20 @@ function AdminDashboard() {
                             </button>
                           </div>
                         )}
-                        {c.status !== 'pending' && c.admin_note && (
-                          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                            {c.admin_note}
-                          </span>
+                        {c.status !== 'pending' && (
+                          <div className="table-actions">
+                            <button
+                              className="btn btn-orange btn-sm"
+                              onClick={() => handleResolve(c.id, 'reopen')}
+                            >
+                              ↩ Reopen
+                            </button>
+                            {c.admin_note && (
+                              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                {c.admin_note}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>

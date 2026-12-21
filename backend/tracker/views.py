@@ -930,30 +930,64 @@ class AdminCorrectionDetailView(APIView):
         except CorrectionRequest.DoesNotExist:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        action = request.data.get("action")  # 'resolve' or 'reject'
+        action = request.data.get("action")  # 'resolve', 'reject', or 'reopen'
         admin_note = request.data.get("admin_note", "")
 
-        if action not in ("resolve", "reject"):
+        if action not in ("resolve", "reject", "reopen"):
             return Response(
-                {"error": "action must be resolve or reject"},
+                {"error": "action must be resolve, reject, or reopen"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         from django.utils import timezone
 
-        correction.status = "resolved" if action == "resolve" else "rejected"
-        correction.resolved_at = timezone.now()
-        correction.resolved_by = request.user
-        correction.admin_note = admin_note
+        if action == "reopen":
+            correction.status = "pending"
+            correction.resolved_at = None
+            correction.resolved_by = None
+            correction.admin_note = ""
+        else:
+            correction.status = "resolved" if action == "resolve" else "rejected"
+            correction.resolved_at = timezone.now()
+            correction.resolved_by = request.user
+            correction.admin_note = admin_note
         correction.save()
 
         return Response(CorrectionRequestSerializer(correction).data)
 
 
 class AdminEditUserLogView(APIView):
-    """Admin can create or edit a log for any user on any date."""
+    """Admin can fetch or create/edit a log for any user on any date."""
 
     permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        user_id  = request.query_params.get("user_id")
+        log_date = request.query_params.get("date")
+        if not user_id or not log_date:
+            return Response(
+                {"error": "user_id and date are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            from datetime import datetime
+            parsed_date = datetime.strptime(log_date, "%Y-%m-%d").date()
+        except ValueError:
+            return Response(
+                {"error": "Invalid date format. Use YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            log = TimeLog.objects.select_related("user__profile").get(
+                user_id=user_id, date=parsed_date
+            )
+            return Response(TimeLogSerializer(log).data)
+        except TimeLog.DoesNotExist:
+            # Return empty placeholders so the frontend knows there's no existing log
+            return Response({
+                "sign_in": None, "lunch_start": None,
+                "lunch_end": None, "sign_out": None,
+            })
 
     def post(self, request):
         user_id = request.data.get("user_id")

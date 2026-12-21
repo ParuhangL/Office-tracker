@@ -74,8 +74,8 @@ function History() {
       setCorrecting(null)
       setCorrectionNote('')
       setCorrectionSent(prev => ({ ...prev, [log.id]: true }))
-    } catch {
-      setError('Failed to send correction request.')
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to send correction request.')
     }
   }
 
@@ -434,11 +434,23 @@ function History() {
                 {correcting === log.id && (
                   <div className="correction-form">
                     {correctionSent[log.id] ? (
-                      <p className="correction-sent">
-                        ✓ {lang === 'np'
-                          ? 'सुधार अनुरोध पठाइयो।'
-                          : 'Correction request sent to admin.'}
-                      </p>
+                      <div>
+                        <p className="correction-sent">
+                          ✓ {lang === 'np'
+                            ? 'सुधार अनुरोध पठाइयो।'
+                            : 'Correction request sent to admin.'}
+                        </p>
+                        <button
+                          className="btn btn-gray btn-sm"
+                          style={{ marginTop: '0.5rem' }}
+                          onClick={() => {
+                            setCorrectionSent(prev => { const n = {...prev}; delete n[log.id]; return n })
+                            setCorrectionNote('')
+                          }}
+                        >
+                          {lang === 'np' ? 'अर्को अनुरोध पठाउनुस्' : 'Send another request'}
+                        </button>
+                      </div>
                     ) : (
                       <>
                         <p className="correction-hint">
