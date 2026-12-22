@@ -363,7 +363,6 @@ function AdminDashboard() {
 
   const openEditLog = async (correction) => {
     setEditLogError(null)
-    // Start with empty so the form opens immediately
     setEditLogForm({
       user_id:     correction.user_id,
       username:    correction.username,
@@ -372,11 +371,11 @@ function AdminDashboard() {
       lunch_start: '',
       lunch_end:   '',
       sign_out:    '',
+      extra_break_minutes: 0,
       correction_note: correction.note,
       correction_id:   correction.id,
       _loading:    true,
     })
-    // Then fetch the actual existing log values and fill them in
     try {
       const res = await getUserLogForDate(correction.user_id, correction.date)
       const log = res.data
@@ -385,7 +384,8 @@ function AdminDashboard() {
         sign_in:     log.sign_in     ? log.sign_in.slice(0, 5)     : '',
         lunch_start: log.lunch_start ? log.lunch_start.slice(0, 5) : '',
         lunch_end:   log.lunch_end   ? log.lunch_end.slice(0, 5)   : '',
-        sign_out:    log.sign_out    ? log.sign_out.slice(0, 5)     : '',
+        sign_out:    log.sign_out    ? log.sign_out.slice(0, 5)    : '',
+        extra_break_minutes: log.extra_break_minutes ?? 0,
         _loading:    false,
       }))
     } catch {
@@ -1073,6 +1073,19 @@ function AdminDashboard() {
                       />
                     </div>
                   ))}
+                  <div className="form-group">
+                    <label className="form-label">Extra Break (minutes)</label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      min="0"
+                      step="1"
+                      value={editLogForm.extra_break_minutes}
+                      onChange={e =>
+                        setEditLogForm(p => ({ ...p, extra_break_minutes: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
                 </div>
               )}
               <div className="table-actions" style={{ marginTop: '1rem' }}>

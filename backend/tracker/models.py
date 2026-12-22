@@ -156,6 +156,7 @@ class TimeLog(models.Model):
     lunch_start = models.TimeField(null=True, blank=True)
     lunch_end = models.TimeField(null=True, blank=True)
     sign_out = models.TimeField(null=True, blank=True)
+    extra_break_minutes = models.IntegerField(default=0)
     is_backdated = models.BooleanField(default=False)
     backdated_note = models.CharField(max_length=200, blank=True)
 
@@ -237,7 +238,7 @@ class TimeLog(models.Model):
             so = datetime.combine(today, effective_out)
             total = (so - si).total_seconds() / 60
             lunch = self.actual_lunch_minutes or self.lunch_duration_minutes
-            return max(total - lunch, 0)
+            return max(total - lunch - self.extra_break_minutes, 0)
         return None
 
     @property

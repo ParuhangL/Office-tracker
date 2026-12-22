@@ -164,6 +164,7 @@ class TimeLogSerializer(serializers.ModelSerializer):
             "lunch_start",
             "lunch_end",
             "sign_out",
+            "extra_break_minutes",
             "status",
             "worked_minutes",
             "required_minutes",

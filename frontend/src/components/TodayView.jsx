@@ -65,6 +65,8 @@ function TodayView() {
   const [manualTimes,   setManualTimes]   = useState({
     sign_in: '', lunch_start: '', lunch_end: '', sign_out: ''
   })
+  const [extraBreak,      setExtraBreak]      = useState('')
+  const [extraBreakSaving, setExtraBreakSaving] = useState(false)
 
   useEffect(() => { fetchToday() }, [])
 
@@ -73,6 +75,7 @@ function TodayView() {
       setLoading(true)
       const res = await getToday()
       setLog(res.data)
+      setExtraBreak(res.data.extra_break_minutes > 0 ? String(res.data.extra_break_minutes) : '')
     } catch {
       setError("Failed to load today's log.")
     } finally {
@@ -102,6 +105,21 @@ function TodayView() {
       setLog(res.data)
     } catch {
       setError('Failed to update time.')
+    }
+  }
+
+  const handleExtraBreakSave = async () => {
+    const mins = parseInt(extraBreak, 10)
+    if (isNaN(mins) || mins < 0) return
+    try {
+      setExtraBreakSaving(true)
+      setError(null)
+      const res = await patchToday({ extra_break_minutes: mins })
+      setLog(res.data)
+    } catch {
+      setError('Failed to update extra break.')
+    } finally {
+      setExtraBreakSaving(false)
     }
   }
 
@@ -279,6 +297,29 @@ function TodayView() {
             <span className={`summary-value ${getDiffClass(log?.lunch_difference_minutes)}`}>
               {log?.lunch_difference_formatted || '—'}
             </span>
+          </div>
+          <div className="summary-item">
+            <span className="summary-label">Extra Break</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <input
+                type="number"
+                min="0"
+                max="480"
+                step="1"
+                style={{ width: '4rem', padding: '0.2rem 0.4rem', borderRadius: 4, border: '1px solid var(--border, #d1d5db)' }}
+                value={extraBreak}
+                onChange={e => setExtraBreak(e.target.value)}
+                placeholder="0"
+              />
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>min</span>
+              <button
+                className="btn btn-gray btn-sm"
+                onClick={handleExtraBreakSave}
+                disabled={extraBreakSaving}
+              >
+                {extraBreakSaving ? '...' : '✓'}
+              </button>
+            </div>
           </div>
           <div className="summary-item highlight">
             <span className="summary-label">Over / Under</span>
