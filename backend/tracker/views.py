@@ -494,6 +494,18 @@ class AdminSettingsView(APIView):
 
     permission_classes = [IsAdminUser]
 
+    def get(self, request):
+        settings_obj = Settings.get_solo()
+        return Response(SettingsSerializer(settings_obj).data)
+
+    def patch(self, request):
+        settings_obj = Settings.get_solo()
+        serializer = SettingsSerializer(settings_obj, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 # ── Monthly Stats ─────────────────────────────────────────────────
 
