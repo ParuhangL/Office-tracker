@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getToday, postAction, patchToday } from '../api'
+import { getToday, postAction, patchToday, createLeave, deleteLeave, getLeaves } from '../api'
 import './TodayView.css'
 import { todayBS, BS_MONTHS_EN } from '../utils/nepaliDate'
 
@@ -65,10 +65,21 @@ function TodayView() {
   const [manualTimes,   setManualTimes]   = useState({
     sign_in: '', lunch_start: '', lunch_end: '', sign_out: ''
   })
-  const [extraBreak,      setExtraBreak]      = useState('')
+  const [extraBreak,       setExtraBreak]       = useState('')
   const [extraBreakSaving, setExtraBreakSaving] = useState(false)
 
-  useEffect(() => { fetchToday() }, [])
+  // ── Leave state ───────────────────────────────────────────────
+  const [todayLeave,     setTodayLeave]     = useState(null)   // existing leave for today
+  const [showLeaveForm,  setShowLeaveForm]  = useState(false)
+  const [leaveType,      setLeaveType]      = useState('paid_full')
+  const [leaveNote,      setLeaveNote]      = useState('')
+  const [leaveSaving,    setLeaveSaving]    = useState(false)
+  const [leaveError,     setLeaveError]     = useState(null)
+
+  useEffect(() => {
+    fetchToday()
+    fetchTodayLeave()
+  }, [])
 
   const fetchToday = async () => {
     try {
@@ -80,6 +91,18 @@ function TodayView() {
       setError("Failed to load today's log.")
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchTodayLeave = async () => {
+    try {
+      const today = new Date()
+      const res = await getLeaves(today.getFullYear(), today.getMonth() + 1)
+      const todayStr = today.toISOString().slice(0, 10)
+      const existing = res.data.find(l => l.date === todayStr) || null
+      setTodayLeave(existing)
+    } catch {
+      // non-critical
     }
   }
 
@@ -120,6 +143,35 @@ function TodayView() {
       setError('Failed to update extra break.')
     } finally {
       setExtraBreakSaving(false)
+    }
+  }
+
+  const handleLeaveSubmit = async () => {
+    setLeaveError(null)
+    setLeaveSaving(true)
+    try {
+      const reqHours = log?.required_hours || 8
+      const [type, duration] = leaveType.split('_')
+      const hours = duration === 'full' ? reqHours : reqHours / 2
+      const todayStr = new Date().toISOString().slice(0, 10)
+      await createLeave({ date: todayStr, leave_type: type, hours, note: leaveNote })
+      setShowLeaveForm(false)
+      setLeaveNote('')
+      await fetchTodayLeave()
+    } catch (err) {
+      setLeaveError(err.response?.data?.error || 'Failed to record leave.')
+    } finally {
+      setLeaveSaving(false)
+    }
+  }
+
+  const handleLeaveDelete = async () => {
+    if (!todayLeave) return
+    try {
+      await deleteLeave(todayLeave.id)
+      setTodayLeave(null)
+    } catch {
+      setError('Failed to remove leave.')
     }
   }
 
@@ -240,6 +292,72 @@ function TodayView() {
           </span>
         )}
       </div>
+
+      {/* Leave card */}
+      {todayLeave ? (
+        <div className="card" style={{ borderLeft: '4px solid var(--color-orange, #f97316)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <strong>
+                {todayLeave.leave_type === 'paid' ? '🟢 Paid Leave' : '🔴 Unpaid Leave'}
+                {' — '}
+                {todayLeave.hours >= (log?.required_hours || 8) ? 'Full Day' : 'Half Day'}
+              </strong>
+              {todayLeave.note && <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>{todayLeave.note}</p>}
+            </div>
+            <button className="btn btn-red btn-sm" onClick={handleLeaveDelete}>✕ Remove</button>
+          </div>
+        </div>
+      ) : (
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ margin: 0 }}>Leave</h2>
+            <button
+              className="btn btn-gray btn-sm"
+              onClick={() => setShowLeaveForm(v => !v)}
+            >
+              {showLeaveForm ? '✕ Cancel' : '＋ Mark Leave'}
+            </button>
+          </div>
+          {showLeaveForm && (
+            <div style={{ marginTop: '1rem' }}>
+              {leaveError && <div className="error">{leaveError}</div>}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxWidth: 320 }}>
+                <div className="form-group">
+                  <label className="form-label">Leave Type</label>
+                  <select
+                    className="form-input"
+                    value={leaveType}
+                    onChange={e => setLeaveType(e.target.value)}
+                  >
+                    <option value="paid_full">Paid Leave — Full Day</option>
+                    <option value="paid_half">Paid Leave — Half Day</option>
+                    <option value="unpaid_full">Unpaid Leave — Full Day</option>
+                    <option value="unpaid_half">Unpaid Leave — Half Day</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Note (optional)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. Doctor appointment"
+                    value={leaveNote}
+                    onChange={e => setLeaveNote(e.target.value)}
+                  />
+                </div>
+                <button
+                  className="btn btn-green"
+                  onClick={handleLeaveSubmit}
+                  disabled={leaveSaving}
+                >
+                  {leaveSaving ? 'Saving...' : 'Save Leave'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Action Buttons */}
       <div className="card">
