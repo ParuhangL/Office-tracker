@@ -67,6 +67,8 @@ function TodayView() {
   })
   const [extraBreak,       setExtraBreak]       = useState('')
   const [extraBreakSaving, setExtraBreakSaving] = useState(false)
+  const [breakStart,       setBreakStart]       = useState('')
+  const [breakEnd,         setBreakEnd]         = useState('')
 
   // ── Leave state ───────────────────────────────────────────────
   const [todayLeave,     setTodayLeave]     = useState(null)   // existing leave for today
@@ -131,19 +133,35 @@ function TodayView() {
     }
   }
 
-  const handleExtraBreakSave = async () => {
-    const mins = parseInt(extraBreak, 10)
+  const handleExtraBreakSave = async (overrideMinutes) => {
+    const mins = overrideMinutes !== undefined
+      ? overrideMinutes
+      : parseInt(extraBreak, 10)
     if (isNaN(mins) || mins < 0) return
     try {
       setExtraBreakSaving(true)
       setError(null)
       const res = await patchToday({ extra_break_minutes: mins })
       setLog(res.data)
+      setExtraBreak(mins > 0 ? String(mins) : '')
     } catch {
       setError('Failed to update extra break.')
     } finally {
       setExtraBreakSaving(false)
     }
+  }
+
+  const handleBreakTimestamp = async () => {
+    if (!breakStart || !breakEnd) return
+    const [sh, sm] = breakStart.split(':').map(Number)
+    const [eh, em] = breakEnd.split(':').map(Number)
+    const duration = (eh * 60 + em) - (sh * 60 + sm)
+    if (duration <= 0) return
+    const current = parseInt(extraBreak, 10) || 0
+    const newTotal = current + duration
+    setBreakStart('')
+    setBreakEnd('')
+    await handleExtraBreakSave(newTotal)
   }
 
   const handleLeaveSubmit = async () => {
@@ -418,25 +436,57 @@ function TodayView() {
           </div>
           <div className="summary-item">
             <span className="summary-label">Extra Break</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <input
-                type="number"
-                min="0"
-                max="480"
-                step="1"
-                style={{ width: '4rem', padding: '0.2rem 0.4rem', borderRadius: 4, border: '1px solid var(--border, #d1d5db)' }}
-                value={extraBreak}
-                onChange={e => setExtraBreak(e.target.value)}
-                placeholder="0"
-              />
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>min</span>
-              <button
-                className="btn btn-gray btn-sm"
-                onClick={handleExtraBreakSave}
-                disabled={extraBreakSaving}
-              >
-                {extraBreakSaving ? '...' : '✓'}
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {/* Running total */}
+              <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                Total: <strong>{log?.extra_break_minutes || 0} min</strong>
+              </span>
+              {/* Quick minutes entry */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <input
+                  type="number"
+                  min="0"
+                  max="480"
+                  step="1"
+                  style={{ width: '4rem', padding: '0.2rem 0.4rem', borderRadius: 4, border: '1px solid var(--border, #d1d5db)' }}
+                  value={extraBreak}
+                  onChange={e => setExtraBreak(e.target.value)}
+                  placeholder="0"
+                />
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>min</span>
+                <button
+                  className="btn btn-gray btn-sm"
+                  onClick={() => handleExtraBreakSave()}
+                  disabled={extraBreakSaving}
+                  title="Set total to this value"
+                >
+                  {extraBreakSaving ? '...' : '✓'}
+                </button>
+              </div>
+              {/* Timestamp entry */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <input
+                  type="time"
+                  style={{ padding: '0.2rem 0.4rem', borderRadius: 4, border: '1px solid var(--border, #d1d5db)' }}
+                  value={breakStart}
+                  onChange={e => setBreakStart(e.target.value)}
+                />
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>to</span>
+                <input
+                  type="time"
+                  style={{ padding: '0.2rem 0.4rem', borderRadius: 4, border: '1px solid var(--border, #d1d5db)' }}
+                  value={breakEnd}
+                  onChange={e => setBreakEnd(e.target.value)}
+                />
+                <button
+                  className="btn btn-gray btn-sm"
+                  onClick={handleBreakTimestamp}
+                  disabled={extraBreakSaving || !breakStart || !breakEnd}
+                  title="Add this break duration to the total"
+                >
+                  {extraBreakSaving ? '...' : '+ Add'}
+                </button>
+              </div>
             </div>
           </div>
           <div className="summary-item highlight">
