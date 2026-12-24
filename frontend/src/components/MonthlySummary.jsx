@@ -100,7 +100,7 @@ function MonthlySummary() {
     try {
       await createLeave(leaveForm)
       setShowLeaveForm(false)
-      setLeaveForm({ date: '', leave_type: 'paid', hours: 8, note: '' })
+      setLeaveForm({ date: '', leave_type: 'paid', hours: data ? data.total_required_minutes / (data.total_workdays || 1) / 60 : 8, note: '' })
       fetchStats()
     } catch (err) {
       setLeaveError(err.response?.data?.error || 'Failed to add leave.')
@@ -122,39 +122,45 @@ function MonthlySummary() {
   // ── Status badge ─────────────────────────────────────────────────
   const STATUS_LABELS = {
     en: {
-      not_started:  'No Log',
-      working:      'Working',
-      in_lunch:     'In Lunch',
-      complete:     'Complete',
-      weekend:      'Weekend',
-      holiday:      'Holiday',
-      paid_leave:   'Paid Leave',
-      unpaid_leave: 'Unpaid Leave',
-      no_log:       'No Log',
+      not_started:       'No Log',
+      working:           'Working',
+      in_lunch:          'In Lunch',
+      complete:          'Complete',
+      weekend:           'Weekend',
+      holiday:           'Holiday',
+      paid_leave:        'Paid Leave',
+      paid_half_leave:   'Paid ½ Day',
+      unpaid_leave:      'Unpaid Leave',
+      unpaid_half_leave: 'Unpaid ½ Day',
+      no_log:            'No Log',
     },
     np: {
-      not_started:  'लग छैन',
-      working:      'काममा',
-      in_lunch:     'खाजामा',
-      complete:     'सम्पन्न',
-      weekend:      'विदा',
-      holiday:      'बिदा',
-      paid_leave:   'पेड बिदा',
-      unpaid_leave: 'अनपेड बिदा',
-      no_log:       'लग छैन',
+      not_started:       'लग छैन',
+      working:           'काममा',
+      in_lunch:          'खाजामा',
+      complete:          'सम्पन्न',
+      weekend:           'विदा',
+      holiday:           'बिदा',
+      paid_leave:        'पेड बिदा',
+      paid_half_leave:   'पेड आधा बिदा',
+      unpaid_leave:      'अनपेड बिदा',
+      unpaid_half_leave: 'अनपेड आधा बिदा',
+      no_log:            'लग छैन',
     }
   }
 
   const STATUS_CLASSES = {
-    not_started:  'badge-not-started',
-    working:      'badge-working',
-    in_lunch:     'badge-in-lunch',
-    complete:     'badge-complete',
-    weekend:      'badge-weekend',
-    holiday:      'badge-holiday',
-    paid_leave:   'badge-paid-leave',
-    unpaid_leave: 'badge-unpaid-leave',
-    no_log:       'badge-not-started',
+    not_started:       'badge-not-started',
+    working:           'badge-working',
+    in_lunch:          'badge-in-lunch',
+    complete:          'badge-complete',
+    weekend:           'badge-weekend',
+    holiday:           'badge-holiday',
+    paid_leave:        'badge-paid-leave',
+    paid_half_leave:   'badge-paid-leave',
+    unpaid_leave:      'badge-unpaid-leave',
+    unpaid_half_leave: 'badge-unpaid-leave',
+    no_log:            'badge-not-started',
   }
 
   const StatusBadge = ({ day }) => {
@@ -228,29 +234,32 @@ function MonthlySummary() {
               </label>
               <select
                 className="form-input"
-                value={leaveForm.leave_type}
-                onChange={e => setLeaveForm(p => ({ ...p, leave_type: e.target.value }))}
+                value={`${leaveForm.leave_type}_${leaveForm.hours >= (data?.total_required_minutes / (data?.total_workdays || 1) / 60 || 8) ? 'full' : 'half'}`}
+                onChange={e => {
+                  const reqHours = data
+                    ? (data.total_required_minutes / (data.total_workdays || 1) / 60)
+                    : 8
+                  const [type, duration] = e.target.value.split('_')
+                  setLeaveForm(p => ({
+                    ...p,
+                    leave_type: type,
+                    hours: duration === 'full' ? reqHours : reqHours / 2,
+                  }))
+                }}
               >
-                <option value="paid">
-                  {lang === 'np' ? 'पेड बिदा' : 'Paid Leave'}
+                <option value="paid_full">
+                  {lang === 'np' ? 'पेड बिदा — पूरा दिन' : 'Paid Leave — Full Day'}
                 </option>
-                <option value="unpaid">
-                  {lang === 'np' ? 'अनपेड बिदा' : 'Unpaid Leave'}
+                <option value="paid_half">
+                  {lang === 'np' ? 'पेड बिदा — आधा दिन' : 'Paid Leave — Half Day'}
+                </option>
+                <option value="unpaid_full">
+                  {lang === 'np' ? 'अनपेड बिदा — पूरा दिन' : 'Unpaid Leave — Full Day'}
+                </option>
+                <option value="unpaid_half">
+                  {lang === 'np' ? 'अनपेड बिदा — आधा दिन' : 'Unpaid Leave — Half Day'}
                 </option>
               </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">
-                {lang === 'np' ? 'घण्टा' : 'Hours'}
-              </label>
-              <input
-                type="number"
-                className="form-input"
-                step="0.5"
-                min="0.5"
-                value={leaveForm.hours}
-                onChange={e => setLeaveForm(p => ({ ...p, hours: e.target.value }))}
-              />
             </div>
             <div className="form-group">
               <label className="form-label">

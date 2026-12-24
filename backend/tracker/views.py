@@ -593,9 +593,9 @@ class MonthlyStatsView(APIView):
         workdays = [d for d in all_days if d not in non_working]
 
         required_hours_per_day = float(request.user.profile.required_hours)
-        total_required_minutes = len(workdays) * required_hours_per_day * 60
 
-        # Logs and leaves
+        # Logs and leaves — fetched before computing required total so we can
+        # subtract unpaid full-day leaves from the required minutes.
         logs = TimeLog.objects.filter(
             user=request.user,
             date__gte=start_ad,
@@ -606,9 +606,20 @@ class MonthlyStatsView(APIView):
             date__gte=start_ad,
             date__lte=end_ad,
         )
-        logs_by_date = {l.date: l for l in logs}
+        logs_by_date   = {l.date: l for l in logs}
         leaves_by_date = {l.date: l for l in leaves}
 
+        # Required minutes: full workdays minus unpaid leave deductions
+        unpaid_leave_deduction = sum(
+            required_hours_per_day * 60 if float(lv.hours) >= required_hours_per_day
+            else float(lv.hours) * 60
+            for lv in leaves
+            if lv.leave_type == "unpaid" and lv.date in {d for d in workdays}
+        )
+        total_required_minutes = len(workdays) * required_hours_per_day * 60 - unpaid_leave_deduction
+            date__gte=start_ad,
+            date__lte=end_ad,
+        )
         daily = []
         total_worked_minutes = 0
         total_diff_minutes = 0
@@ -638,22 +649,45 @@ class MonthlyStatsView(APIView):
             elif is_holiday:
                 day_status = "holiday"
             elif leave:
+                half_day = float(leave.hours) < required_hours_per_day
                 if leave.leave_type == "paid":
-                    day_status = "paid_leave"
-                    total_paid_leave_days += 1
-                    worked = required_hours_per_day * 60
+                    day_status = "paid_half_leave" if half_day else "paid_leave"
+                    total_paid_leave_days += 1 if not half_day else 0.5
+                    # Paid leave: credit the leave hours as worked, rest must be worked normally
+                    paid_credit = float(leave.hours) * 60
+                    actually_worked = log.worked_minutes if log else 0
+                    worked = paid_credit + (actually_worked or 0)
                     required_mins = required_hours_per_day * 60
-                    diff = 0
+                    diff = worked - required_mins
+                    # Cap diff at 0 for paid full day (no OT credit from leave itself)
+                    if not half_day:
+                        diff = min(diff, 0)  # can't earn OT from a full paid leave day
+                        worked = required_mins
                     total_worked_minutes += worked
+                    if diff != 0:
+                        total_diff_minutes += diff
                 else:
-                    day_status = "unpaid_leave"
-                    total_unpaid_leave_days += 1
-                    unpaid_mins = float(leave.hours) * 60
-                    required_mins = required_hours_per_day * 60
-                    worked = log.worked_minutes if log else 0
-                    diff = (worked or 0) - (required_mins - unpaid_mins)
-                    total_worked_minutes += worked or 0
-                    total_diff_minutes += diff
+                    # Unpaid leave — full day: exclude from totals entirely
+                    # Unpaid half day: required is halved, must work the other half
+                    if not half_day:
+                        day_status = "unpaid_leave"
+                        total_unpaid_leave_days += 1
+                        # Exclude: don't touch totals at all
+                        worked = None
+                        required_mins = 0
+                        diff = 0
+                    else:
+                        day_status = "unpaid_half_leave"
+                        total_unpaid_leave_days += 0.5
+                        unpaid_mins = float(leave.hours) * 60
+                        required_mins = required_hours_per_day * 60
+                        # Only the non-leave half is required
+                        effective_required = required_mins - unpaid_mins
+                        actually_worked = log.worked_minutes if log else 0
+                        worked = actually_worked or 0
+                        diff = worked - effective_required
+                        total_worked_minutes += worked
+                        total_diff_minutes += diff
             elif log:
                 day_status = log.status
                 required_mins = required_hours_per_day * 60
