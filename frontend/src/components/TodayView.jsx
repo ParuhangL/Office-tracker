@@ -257,20 +257,55 @@ function TodayView() {
 
   const renderActions = () => {
     if (!log) return null
-    const { status } = log
+    const { status, sign_in, lunch_start, lunch_end } = log
 
+    // Step 1 — not signed in yet
     if (status === 'not_started') return (
-      <ActionRow action="sign_in"     label="✅ Sign In"     btnClass="btn-green"  />
+      <ActionRow action="sign_in" label="✅ Sign In" btnClass="btn-green" />
     )
+
+    // Step 2 — signed in, show lunch section + sign out
     if (status === 'working') return (
-      <div className="action-row">
-        <ActionRow action="lunch_start" label="🍽️ Start Lunch" btnClass="btn-orange" />
-        <ActionRow action="sign_out"    label="🚪 Sign Out"    btnClass="btn-red"    />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {/* Lunch sub-section — only show Start if not started, show End if started */}
+        <div>
+          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>
+            🍽️ Lunch
+          </p>
+          <div className="action-row">
+            {!lunch_start ? (
+              <ActionRow action="lunch_start" label="Start Lunch" btnClass="btn-orange" />
+            ) : !lunch_end ? (
+              <ActionRow action="lunch_end" label="End Lunch" btnClass="btn-blue" />
+            ) : (
+              <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+                ✓ Lunch recorded
+              </span>
+            )}
+          </div>
+        </div>
+        {/* Sign out — always available once signed in */}
+        <div>
+          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🚪 Done for the day?</p>
+          <ActionRow action="sign_out" label="Sign Out" btnClass="btn-red" />
+        </div>
       </div>
     )
+
+    // Step 3 — in lunch (lunch started but not ended) — keep sign out available too
     if (status === 'in_lunch') return (
-      <ActionRow action="lunch_end" label="💼 End Lunch" btnClass="btn-blue" />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div>
+          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🍽️ Lunch</p>
+          <ActionRow action="lunch_end" label="End Lunch" btnClass="btn-blue" />
+        </div>
+        <div>
+          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🚪 Done for the day?</p>
+          <ActionRow action="sign_out" label="Sign Out" btnClass="btn-red" />
+        </div>
+      </div>
     )
+
     if (status === 'complete') return (
       <div className="complete-msg">🎉 Day complete! See your summary below.</div>
     )

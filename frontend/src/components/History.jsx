@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { formatBSDate, todayBS, BS_MONTHS_EN } from '../utils/nepaliDate'
+import { formatBSDate, todayBS, BS_MONTHS_EN, adToBS } from '../utils/nepaliDate'
 import './History.css'
-import { getAllLogs, deleteLog, createCorrection, getMonthlyStats, addBackdatedLog } from '../api'
+import { getAllLogs, deleteLog, createCorrection, getMonthlyStats, addBackdatedLog, patchLog } from '../api'
 
 function History() {
   const [logs,    setLogs]    = useState([])
@@ -11,6 +11,14 @@ function History() {
   const [correcting,     setCorrecting]     = useState(null) // log id
   const [correctionNote, setCorrectionNote] = useState('')
   const [correctionSent, setCorrectionSent] = useState({})  // { logId: true }
+
+  // ── Inline edit state ────────────────────────────────────────────
+  const [editingLog,   setEditingLog]   = useState(null)  // { id, sign_in, lunch_start, lunch_end, sign_out }
+  const [editSaving,   setEditSaving]   = useState(false)
+  const [editError,    setEditError]    = useState(null)
+
+  // Current BS month boundaries for edit permission
+  const { year: todayBSYear, month: todayBSMonth } = todayBS()
 
   // ── Missing days (backdated entry) ──────────────────────────────
   const [missingDays,    setMissingDays]    = useState([])
@@ -79,7 +87,45 @@ function History() {
     }
   }
 
-  // ── Backdated entry handlers ─────────────────────────────────────
+  // ── Inline edit handlers ─────────────────────────────────────────
+  const openEdit = (log) => {
+    setEditingLog({
+      id:          log.id,
+      sign_in:     log.sign_in     ? log.sign_in.slice(0, 5)     : '',
+      lunch_start: log.lunch_start ? log.lunch_start.slice(0, 5) : '',
+      lunch_end:   log.lunch_end   ? log.lunch_end.slice(0, 5)   : '',
+      sign_out:    log.sign_out    ? log.sign_out.slice(0, 5)    : '',
+      extra_break_minutes: log.extra_break_minutes ?? 0,
+    })
+    setEditError(null)
+  }
+
+  const handleEditSave = async () => {
+    setEditSaving(true)
+    setEditError(null)
+    try {
+      const payload = {}
+      const fields = ['sign_in', 'lunch_start', 'lunch_end', 'sign_out']
+      fields.forEach(f => {
+        payload[f] = editingLog[f] || null
+      })
+      payload.extra_break_minutes = editingLog.extra_break_minutes
+      await patchLog(editingLog.id, payload)
+      setEditingLog(null)
+      fetchLogs()
+    } catch (err) {
+      setEditError(err.response?.data?.error || 'Failed to save.')
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  // Check if a log's AD date falls within the current BS month
+  const isWithinCurrentBSMonth = (dateStr) => {
+    const bs = adToBS(dateStr)
+    if (!bs) return false
+    return bs.year === todayBSYear && bs.month === todayBSMonth
+  }
   const openBackdatedForm = (date) => {
     setAddingFor(date)
     setBackdatedForm({ sign_in: '', lunch_start: '', lunch_end: '', sign_out: '', note: '' })
@@ -356,6 +402,14 @@ function History() {
                     <span className={getBadgeClass(log.status)}>
                       {getStatusLabel(log.status)}
                     </span>
+                    {isWithinCurrentBSMonth(log.date) && (
+                      <button
+                        className="btn btn-blue btn-sm"
+                        onClick={() => editingLog?.id === log.id ? setEditingLog(null) : openEdit(log)}
+                      >
+                        ✏️ {lang === 'np' ? 'सम्पादन' : 'Edit'}
+                      </button>
+                    )}
                     <button
                       className="btn btn-orange btn-sm"
                       onClick={() => {
@@ -363,7 +417,7 @@ function History() {
                         setCorrectionNote('')
                       }}
                     >
-                      ✏️ {lang === 'np' ? 'सुधार' : 'Correct'}
+                      {lang === 'np' ? 'सुधार' : 'Correct'}
                     </button>
                     <button
                       className="btn btn-red btn-sm"
@@ -429,6 +483,63 @@ function History() {
                     </span>
                   </div>
                 </div>
+
+                {/* Inline edit form — only within current BS month */}
+                {editingLog?.id === log.id && (
+                  <div className="correction-form">
+                    <p className="correction-hint">
+                      {lang === 'np' ? 'समय सम्पादन गर्नुस्' : 'Edit time entries — leave a field blank to clear it.'}
+                    </p>
+                    {editError && <div className="error">{editError}</div>}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                      {[
+                        { key: 'sign_in',     label: lang === 'np' ? '🟢 आउनु'      : '🟢 Sign In'     },
+                        { key: 'lunch_start', label: lang === 'np' ? '🍽️ खाजा सुरु' : '🍽️ Lunch Start' },
+                        { key: 'lunch_end',   label: lang === 'np' ? '🍽️ खाजा अन्त्य' : '🍽️ Lunch End'   },
+                        { key: 'sign_out',    label: lang === 'np' ? '🔴 जानु'       : '🔴 Sign Out'    },
+                      ].map(({ key, label }) => (
+                        <div key={key} className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.8rem' }}>{label}</label>
+                          <input
+                            type="time"
+                            className="form-input"
+                            value={editingLog[key]}
+                            onChange={e => setEditingLog(p => ({ ...p, [key]: e.target.value }))}
+                          />
+                        </div>
+                      ))}
+                      <div className="form-group" style={{ margin: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.8rem' }}>
+                          {lang === 'np' ? 'अतिरिक्त ब्रेक (मिनेट)' : 'Extra Break (min)'}
+                        </label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          min="0"
+                          step="1"
+                          value={editingLog.extra_break_minutes}
+                          onChange={e => setEditingLog(p => ({ ...p, extra_break_minutes: Number(e.target.value) }))}
+                        />
+                      </div>
+                    </div>
+                    <div className="correction-actions">
+                      <button
+                        className="btn btn-green btn-sm"
+                        onClick={handleEditSave}
+                        disabled={editSaving}
+                      >
+                        {editSaving ? (lang === 'np' ? 'सेव...' : 'Saving...') : (lang === 'np' ? 'सेव गर्नुस्' : 'Save')}
+                      </button>
+                      <button
+                        className="btn btn-gray btn-sm"
+                        onClick={() => setEditingLog(null)}
+                        disabled={editSaving}
+                      >
+                        {lang === 'np' ? 'रद्द' : 'Cancel'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Correction request form */}
                 {correcting === log.id && (
