@@ -264,45 +264,32 @@ function TodayView() {
       <ActionRow action="sign_in" label="✅ Sign In" btnClass="btn-green" />
     )
 
-    // Step 2 — signed in, show lunch section + sign out
+    // Step 2 — signed in, show lunch section only (sign out comes after lunch)
     if (status === 'working') return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {/* Lunch sub-section — only show Start if not started, show End if started */}
-        <div>
-          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>
-            🍽️ Lunch
-          </p>
-          <div className="action-row">
-            {!lunch_start ? (
-              <ActionRow action="lunch_start" label="Start Lunch" btnClass="btn-orange" />
-            ) : !lunch_end ? (
-              <ActionRow action="lunch_end" label="End Lunch" btnClass="btn-blue" />
-            ) : (
-              <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-                ✓ Lunch recorded
-              </span>
-            )}
+        {!lunch_end ? (
+          <div>
+            <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🍽️ Lunch</p>
+            <ActionRow action="lunch_start" label="Start Lunch" btnClass="btn-orange" />
           </div>
-        </div>
-        {/* Sign out — always available once signed in */}
-        <div>
-          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🚪 Done for the day?</p>
-          <ActionRow action="sign_out" label="Sign Out" btnClass="btn-red" />
-        </div>
+        ) : (
+          <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>✓ Lunch recorded</span>
+        )}
+        {/* Sign out only appears after lunch is done */}
+        {lunch_end && (
+          <div>
+            <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🚪 Done for the day?</p>
+            <ActionRow action="sign_out" label="Sign Out" btnClass="btn-red" />
+          </div>
+        )}
       </div>
     )
 
-    // Step 3 — in lunch (lunch started but not ended) — keep sign out available too
+    // Step 3 — in lunch, end lunch only
     if (status === 'in_lunch') return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div>
-          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🍽️ Lunch</p>
-          <ActionRow action="lunch_end" label="End Lunch" btnClass="btn-blue" />
-        </div>
-        <div>
-          <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🚪 Done for the day?</p>
-          <ActionRow action="sign_out" label="Sign Out" btnClass="btn-red" />
-        </div>
+      <div>
+        <p className="card-hint" style={{ marginBottom: '0.5rem' }}>🍽️ Lunch</p>
+        <ActionRow action="lunch_end" label="End Lunch" btnClass="btn-blue" />
       </div>
     )
 
